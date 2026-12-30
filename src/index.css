@@ -2757,6 +2757,10 @@ body.is-printing-cv canvas {
   padding-right: 1rem;
 }
 
+.resume-preview-sheet .modern-timeline-left:empty {
+  display: none;
+}
+
 .resume-preview-sheet .timeline-date {
   font-size: 9pt;
   font-weight: 500;

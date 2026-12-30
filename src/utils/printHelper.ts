@@ -296,6 +296,7 @@ function buildModularPrintHtml(
     .zigzag-divider { height: 2px !important; background: linear-gradient(90deg, ${themeConfig?.accentColor || '#2563eb'} 0%, rgba(37,99,235,0.2) 100%) !important; margin-bottom: 0.75rem !important; }
     .modern-timeline-entry { display: flex !important; margin-bottom: 0.85rem !important; gap: 1.5rem !important; }
     .modern-timeline-left { width: 140px !important; flex-shrink: 0 !important; text-align: right !important; }
+    .modern-timeline-left:empty { display: none !important; }
     .modern-timeline-right { flex: 1 !important; }
     .timeline-date { font-weight: 600 !important; font-size: 9.5pt !important; color: #111827 !important; }
     .timeline-location { font-size: 8.5pt !important; color: #6b7280 !important; }
@@ -848,6 +849,9 @@ export function printCvDocument(
       min-width: 145px !important;
       flex-shrink: 0 !important;
       padding-right: 1rem !important;
+    }
+    .modern-timeline-left:empty {
+      display: none !important;
     }
     .timeline-date {
       font-size: 9pt !important;
