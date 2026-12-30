@@ -117,6 +117,91 @@ export function getBackendUrl(): string {
 const BACKEND_URL = getBackendUrl();
 const SYSTEM_GEMINI_KEY = import.meta.env.VITE_GEMINI_API_KEY || '';
 
+let lastWarmupAt = 0;
+const WARMUP_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes
+
+/**
+ * Silently pings /health once per cooldown window when the user enters the workspace,
+ * giving sleeping Render containers time to boot before the user clicks Generate.
+ */
+export function warmUpBackend(): void {
+  if (!BACKEND_URL || typeof window === 'undefined') return;
+  const now = Date.now();
+  try {
+    const stored = Number(sessionStorage.getItem('jd2cv_last_warmup') || '0');
+    if (now - Math.max(lastWarmupAt, stored) < WARMUP_COOLDOWN_MS) return;
+    lastWarmupAt = now;
+    sessionStorage.setItem('jd2cv_last_warmup', String(now));
+  } catch {
+    if (now - lastWarmupAt < WARMUP_COOLDOWN_MS) return;
+    lastWarmupAt = now;
+  }
+
+  fetch(`${BACKEND_URL}/health`, { method: 'GET', cache: 'no-store' }).catch(() => {
+    // Ignore cold-start / network errors during silent pre-warm
+  });
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+const RETRYABLE_STATUS_CODES = new Set([429, 502, 503, 504]);
+
+async function fetchWithWakeupRetry(
+  url: string,
+  init: RequestInit,
+  delaysMs: number[] = [4000, 8000, 12000]
+): Promise<Response> {
+  let lastError: any = null;
+  let lastResponse: Response | null = null;
+
+  for (let attempt = 0; attempt <= delaysMs.length; attempt++) {
+    if (init.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    try {
+      const response = await fetch(url, init);
+      if (!RETRYABLE_STATUS_CODES.has(response.status)) {
+        return response;
+      }
+      lastResponse = response;
+      console.warn(`[Backend] Received HTTP ${response.status} on attempt ${attempt + 1}; retrying after wakeup delay...`);
+    } catch (err: any) {
+      if (err?.name === 'AbortError') throw err;
+      lastError = err;
+      const isNetworkOrCorsError =
+        err?.name === 'TypeError' ||
+        /fetch|load failed|network/i.test(err?.message || '');
+      if (!isNetworkOrCorsError) {
+        throw err;
+      }
+      console.warn(`[Backend] Network/wakeup error on attempt ${attempt + 1}:`, err?.message || err);
+    }
+
+    if (attempt < delaysMs.length) {
+      await sleepWithAbort(delaysMs[attempt], init.signal);
+    }
+  }
+
+  if (lastResponse) return lastResponse;
+  throw lastError;
+}
+
 async function callGeminiWithFailover(apiKey: string, contents: any[], signal?: AbortSignal): Promise<any> {
   let lastError: any = null;
 
@@ -272,7 +357,7 @@ export async function generateCustomizedCV(
   // If BACKEND_URL is available, execute through secure server proxy
   if (BACKEND_URL) {
     try {
-      const response = await fetch(`${BACKEND_URL}/api/llm/generate`, {
+      const response = await fetchWithWakeupRetry(`${BACKEND_URL}/api/llm/generate`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -302,6 +387,10 @@ export async function generateCustomizedCV(
         throw err;
       }
 
+      if (response.status === 429 || response.status === 502 || response.status === 503 || response.status === 504) {
+        throw new Error('The AI engine is currently waking up or experiencing high traffic. Please tap "Generate Optimized CV" again in a few seconds.');
+      }
+
       const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.error || `Request failed with status ${response.status}`);
     } catch (err: any) {
@@ -309,7 +398,7 @@ export async function generateCustomizedCV(
       console.warn('Backend proxy unreachable, attempting direct client fallback:', err);
       if (!config.apiKey && !SYSTEM_GEMINI_KEY) {
         throw new Error(
-          err.name === 'TypeError' || err.message?.includes('fetch')
+          err.name === 'TypeError' || /fetch|load failed|network/i.test(err.message || '')
             ? 'The AI engine is currently waking up or experiencing high traffic. Please tap "Generate Optimized CV" again in a few seconds.'
             : (err.message || 'AI engine is temporarily unavailable. Please try again.')
         );
@@ -343,7 +432,7 @@ export async function autoFixCV(
   // If BACKEND_URL is available, execute through secure server proxy
   if (BACKEND_URL) {
     try {
-      const response = await fetch(`${BACKEND_URL}/api/llm/auto-fix`, {
+      const response = await fetchWithWakeupRetry(`${BACKEND_URL}/api/llm/auto-fix`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -372,6 +461,10 @@ export async function autoFixCV(
         throw err;
       }
 
+      if (response.status === 429 || response.status === 502 || response.status === 503 || response.status === 504) {
+        throw new Error('The AI engine is currently waking up or experiencing high traffic. Please try again in a few seconds.');
+      }
+
       const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.error || `Auto-fix request failed with status ${response.status}`);
     } catch (err: any) {
@@ -379,7 +472,7 @@ export async function autoFixCV(
       console.warn('Backend proxy unreachable, attempting direct client fallback:', err);
       if (!config.apiKey && !SYSTEM_GEMINI_KEY) {
         throw new Error(
-          err.name === 'TypeError' || err.message?.includes('fetch')
+          err.name === 'TypeError' || /fetch|load failed|network/i.test(err.message || '')
             ? 'The AI engine is currently waking up or experiencing high traffic. Please try again in a few seconds.'
             : (err.message || 'AI engine is temporarily unavailable. Please try again.')
         );

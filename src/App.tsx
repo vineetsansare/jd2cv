@@ -7,7 +7,7 @@ import { ContactUsPanel } from './components/ContactUsPanel';
 import { AdminPortal } from './components/AdminPortal';
 import { LegalModal } from './components/LegalModal';
 import type { LegalDocType } from './components/LegalModal';
-import { generateCustomizedCV, autoFixCV, generateStructuredCV, cvStateToMarkdown, optimizeDocxParagraphs, createCreditCheckout, completeCreditPurchase, getBackendUrl } from './utils/llm';
+import { generateCustomizedCV, autoFixCV, generateStructuredCV, cvStateToMarkdown, optimizeDocxParagraphs, createCreditCheckout, completeCreditPurchase, getBackendUrl, warmUpBackend } from './utils/llm';
 import type { LLMConfig, CVGenerationResult, TargetLength, LayoutMode } from './utils/llm';
 import { parsePdf } from './utils/pdfParser';
 import { parseDocx, extractDocxText } from './utils/docxParser';
@@ -273,6 +273,7 @@ function App() {
     if (isLoadingUserDataRef.current) return;
     isLoadingUserDataRef.current = true;
     setAuthLoading(true);
+    warmUpBackend();
 
     try {
       let profile = null;
