@@ -752,14 +752,16 @@ export function parseMarkdownToHtml(markdown: string, options: CVParseOptions = 
       const lineCleaned = line.replace(/^###\s*/, '').replace(/^[-*•]\s+/, '').trim();
       const parts = lineCleaned.split('|');
       const roleTitle = cleanHeaderItem(parts[0]);
-      const roleDates = cleanHeaderItem(parts[1] || '');
-      let company = cleanHeaderItem(parts[2] || '');
+      const rawSecond = cleanHeaderItem(parts[1] || '');
+      const secondIsDate = !rawSecond || /\b(?:19|20)\d{2}\b|Present/i.test(rawSecond);
+      const roleDates = (!inEducation || secondIsDate) ? rawSecond : '';
+      let company = cleanHeaderItem(parts[2] || '') || (inEducation && !secondIsDate ? rawSecond : '');
       let location = cleanHeaderItem(parts[3] || '');
 
-      // Look ahead for company/location row on next line
-      if (i + 1 < lines.length) {
+      // Look ahead for company/location row on next line (skip if Education line already has School)
+      if (i + 1 < lines.length && !(inEducation && !secondIsDate)) {
         const nextLine = lines[i + 1].trim();
-        const isNextRole = nextLine.startsWith('### ') || (nextLine.includes('|') && (nextLine.includes('Present') || /\b(?:19|20)\d{2}\b/.test(nextLine)));
+        const isNextRole = nextLine.startsWith('### ') || (nextLine.includes('|') && (inEducation || nextLine.includes('Present') || /\b(?:19|20)\d{2}\b/.test(nextLine)));
         const isSectionHeader = nextLine.startsWith('## ') || isSectionHeading(nextLine);
 
         if (!isNextRole && !isSectionHeader && (nextLine.startsWith('*') || (nextLine.includes('|') && !nextLine.startsWith('#') && !nextLine.startsWith('-') && !nextLine.startsWith('•')))) {
@@ -772,6 +774,7 @@ export function parseMarkdownToHtml(markdown: string, options: CVParseOptions = 
 
       if (isModern) {
         // Modern Left-Rail Timeline
+        const eduNoDate = inEducation && !roleDates;
         processedLines.push(
           `<div class="modern-timeline-entry">` +
             `<div class="modern-timeline-left">` +
@@ -779,22 +782,27 @@ export function parseMarkdownToHtml(markdown: string, options: CVParseOptions = 
               (location ? `<div class="timeline-location">${location}</div>` : '') +
             `</div>` +
             `<div class="modern-timeline-right">` +
-              (company ? `<div class="timeline-company-row"><span class="timeline-company">${company}</span></div>` : '') +
-              `<div class="timeline-role">${roleTitle}</div>`
+              (eduNoDate
+                ? `<div class="timeline-role">${roleTitle}</div>` +
+                  (company ? `<div class="timeline-company-row"><span class="timeline-company" style="font-weight:400; color:#4b5563;">${company}</span></div>` : '')
+                : (company ? `<div class="timeline-company-row"><span class="timeline-company">${company}</span></div>` : '') +
+                  `<div class="timeline-role">${roleTitle}</div>`)
         );
         timelineOpen = true;
       } else {
         // Classic ATS
+        const classicRight = roleDates || (inEducation ? company : '');
+        const classicCompany = roleDates ? company : (inEducation ? '' : company);
         processedLines.push(
           `<div class="role-row">` +
             `<span class="role-title">${roleTitle}</span> ` +
-            (roleDates ? `<span class="role-dates">${roleDates}</span>` : '') +
+            (classicRight ? `<span class="role-dates">${classicRight}</span>` : '') +
           `</div>`
         );
-        if (company || location) {
+        if (classicCompany || location) {
           processedLines.push(
             `<div class="company-row">` +
-              `<span class="company-name">${company}</span> ` +
+              `<span class="company-name">${classicCompany}</span> ` +
               (location ? `<span class="company-location">${location}</span>` : '') +
             `</div>`
           );
