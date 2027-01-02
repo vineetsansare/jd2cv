@@ -135,9 +135,9 @@ ${currentMarkdown}
 ${jobDescription}
 
 === IDENTIFIED ATS GAPS ===
-- Missing Keywords: ${atsAnalysis.missingKeywords.join(', ')}
-- Weaknesses: ${atsAnalysis.weaknesses.join('; ')}
-- Action Items: ${atsAnalysis.actionItems.join('; ')}
+- Missing Keywords: ${(atsAnalysis?.missingKeywords || []).join(', ')}
+- Weaknesses: ${(atsAnalysis?.weaknesses || []).join('; ')}
+- Action Items: ${(atsAnalysis?.actionItems || []).join('; ')}
 
 === YOUR TASK ===
 Modify the CV to organically weave in the missing keywords, resolve the weaknesses, and address the action items.

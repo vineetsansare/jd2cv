@@ -1002,14 +1002,19 @@ function App() {
 
     try {
       const fixedResult = await autoFixCV(activeConfig, result.cvMarkdown, jobDescription, result.atsAnalysis, abortControllerRef.current.signal);
-      setResult(fixedResult);
+      const mergedResult: CVGenerationResult = {
+        ...fixedResult,
+        linkedInMessage: fixedResult.linkedInMessage || result.linkedInMessage,
+        linkedInConnection: fixedResult.linkedInConnection || result.linkedInConnection
+      };
+      setResult(mergedResult);
 
       if ((fixedResult as any).remainingCredits !== undefined) {
         setUserProfile(prev => prev ? { ...prev, credits_balance: (fixedResult as any).remainingCredits } : null);
       }
 
       // Save updated generation to history & increment count
-      saveGenerationToHistory(fixedResult, jobDescription, activeConfig.provider, activeConfig.model);
+      saveGenerationToHistory(mergedResult, jobDescription, activeConfig.provider, activeConfig.model);
     } catch (err: any) {
       if (err.name === 'AbortError') {
         console.log('Auto-fix cancelled by user.');
@@ -1981,6 +1986,44 @@ function App() {
               <span>Customize Another</span>
             </button>
           </div>
+          {error && (
+            <div className="no-print" style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              flexWrap: 'wrap',
+              color: '#f87171',
+              fontSize: '0.85rem',
+              background: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid rgba(239, 68, 68, 0.25)',
+              padding: '0.85rem 1rem',
+              borderRadius: '10px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <AlertCircle size={16} className="shrink-0" />
+                <span>{error}</span>
+              </div>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={handleAutoFix}
+                  className="btn btn-primary"
+                  style={{ padding: '0.35rem 0.85rem', fontSize: '0.8rem', fontWeight: 600 }}
+                >
+                  Retry Auto-Fix ↺
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.35rem 0.7rem', fontSize: '0.8rem' }}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
           <CVDisplay
             result={result}
             onUpdateMarkdown={handleUpdateMarkdown}

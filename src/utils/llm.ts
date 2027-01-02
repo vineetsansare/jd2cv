@@ -429,6 +429,15 @@ export async function autoFixCV(
     throw new Error('You must be signed in to perform this action.');
   }
 
+  const safeAtsAnalysis: ATSAnalysis = {
+    matchedKeywords: Array.isArray(atsAnalysis?.matchedKeywords) ? atsAnalysis.matchedKeywords : [],
+    missingKeywords: Array.isArray(atsAnalysis?.missingKeywords) ? atsAnalysis.missingKeywords : [],
+    strengths: Array.isArray(atsAnalysis?.strengths) ? atsAnalysis.strengths : [],
+    weaknesses: Array.isArray(atsAnalysis?.weaknesses) ? atsAnalysis.weaknesses : [],
+    actionItems: Array.isArray(atsAnalysis?.actionItems) ? atsAnalysis.actionItems : []
+  };
+  const safeJobDescription = (jobDescription || '').trim() || 'Optimize for missing ATS keywords, executive impact, and role alignment.';
+
   // If BACKEND_URL is available, execute through secure server proxy
   if (BACKEND_URL) {
     try {
@@ -442,8 +451,8 @@ export async function autoFixCV(
           provider: 'gemini',
           model: config.model || 'gemini-2.5-flash',
           currentMarkdown,
-          jobDescription,
-          atsAnalysis
+          jobDescription: safeJobDescription,
+          atsAnalysis: safeAtsAnalysis
         }),
         signal
       });
